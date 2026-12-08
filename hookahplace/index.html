@@ -136,6 +136,7 @@ section.brand{padding-top:22px;scroll-margin-top:64px}
 label{display:block;font-weight:600;margin:16px 0 6px;font-size:15px}
 .panel input,.panel textarea{width:100%;font-size:16px;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:12px 14px}
 .panel textarea{min-height:120px;resize:vertical;font-size:14px}
+.ven{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.ven button{min-height:48px;border-radius:12px;border:1.5px solid var(--line);background:transparent;color:var(--ink);font-weight:800;font-size:15px;cursor:pointer}.ven button[aria-checked=true]{background:var(--acc);border-color:var(--acc);color:#fff}.ven.need button{border-color:var(--acc2)}#who{margin-top:8px}.venwarn{display:none;color:var(--acc2);font-weight:700;font-size:14px;margin:8px 0 0}.venwarn.show{display:block}
 .acts{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:10px;margin-top:14px}
 .note{color:var(--mute);font-size:14px;margin:10px 0 0}
 @media(max-width:600px){.grid{gap:0}.bar .btn{padding:0 16px}}
@@ -173,8 +174,10 @@ label{display:block;font-weight:600;margin:16px 0 6px;font-size:15px}
   <div class="panel">
     <div class="ph"><div><h3 id="ot">Ваш заказ</h3><div class="note" id="ocity"></div><div class="note" id="otn"></div></div><button class="x" id="close" aria-label="Закрыть">×</button></div>
     <div id="olist"></div>
-    <label for="who">Имя или заведение</label>
-    <input id="who" type="text" placeholder="Hookahplace">
+    <label id="venl">Для какого заведения заказ?</label>
+    <div class="ven" id="ven" role="radiogroup" aria-labelledby="venl"><button type="button" role="radio" data-v="ХП Номад">ХП Номад</button><button type="button" role="radio" data-v="ХП Ботаника">ХП Ботаника</button><button type="button" role="radio" data-v="ХП Джангл">ХП Джангл</button><button type="button" role="radio" data-v="">Другое</button></div>
+    <input id="who" type="text" placeholder="Название заведения" hidden>
+    <p class="venwarn" id="venwarn">Сначала выберите заведение</p>
     <label for="txt">Текст заказа</label>
     <textarea id="txt" readonly></textarea>
     <div class="acts">
@@ -218,6 +221,13 @@ function setCity(c,push){
 }
 const save=()=>{ls.set("hp-cart-"+city,JSON.stringify(cart));ls.set("hp-who",$("who").value)};
 $("who").value=ls.get("hp-who")||"";
+const VEN=["ХП Номад","ХП Ботаника","ХП Джангл"];
+let other=!!$("who").value&&!VEN.includes($("who").value);
+function paintVen(){const w=$("who").value;document.querySelectorAll("#ven button").forEach(b=>b.setAttribute("aria-checked",b.dataset.v?b.dataset.v===w:other));$("who").hidden=!other;if(w){$("ven").classList.remove("need");$("venwarn").classList.remove("show")}}
+paintVen();
+$("ven").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;other=!b.dataset.v;$("who").value=b.dataset.v;paintVen();save();renderSheet();if(other)$("who").focus()});
+const needVen=e=>{if($("who").value.trim())return;e.preventDefault();e.stopImmediatePropagation();$("ven").classList.add("need");$("venwarn").classList.add("show");$("ven").scrollIntoView({behavior:"smooth",block:"center"})};
+$("wa").addEventListener("click",needVen);$("tg").addEventListener("click",needVen);$("copy").addEventListener("click",needVen,true);
 const match=x=>(q?q.split(/\s+/).every(w=>x.t.includes(w)):x.ty===ty&&(ty!=="t"||!cat||x.c.includes(cat)));
 function renderTypes(){
   const cnt={};items.forEach(x=>cnt[x.ty]=(cnt[x.ty]||0)+1);
@@ -249,7 +259,7 @@ const lines=()=>Object.keys(cart).filter(k=>cart[k]>0).map(k=>{const[i,v]=k.spli
 function totals(){const L=lines();return{L,n:L.length,sum:L.reduce((a,l)=>a+l.sum,0)}}
 function orderText(){
   const{L,n,sum}=totals(),who=$("who").value.trim();
-  let s=`Заявка от Hookahplace`+(who?" — "+who:"")+"\n";
+  let s=`Заявка: ${who||"заведение не выбрано"}`+"\n";
   brands.forEach(b=>{const l=L.filter(o=>o.x.b===b);if(!l.length)return;s+="\n"+b+":\n";l.forEach(o=>{const u=o.w==="кг"?"кг":"шт";s+="• "+o.x.n+(o.x.d&&o.x.ty==="t"?" ("+o.x.d+")":"")+(u==="кг"||o.w==="шт"?"":" "+o.w)+" — "+o.q+" "+u+(o.sum?" × "+money(o.x.p)+" = "+money(o.sum):"")+"\n"})});
   s+="\nИтого: "+vk(n);
   s+="\n\n"+SHIP+".";
