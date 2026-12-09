@@ -1,5 +1,5 @@
-# Telegram-бот каталога opt/: забирает файлы от партнёров и обновляет opt/data/*.json.
-# Нужны секреты TG_BOT_TOKEN и TG_USERS (см. opt/bot/bot.py).
+# Telegram-бот-ассистент каталога opt/: партнёры пишут обычным текстом, Claude правит opt/data/*.json.
+# Нужны секреты TG_BOT_TOKEN, ANTHROPIC_API_KEY и TG_PASSWORDS (см. opt/bot/bot.py).
 name: opt telegram bot
 
 on:
@@ -28,3 +28,5 @@ jobs:
         env:
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           TG_USERS: ${{ secrets.TG_USERS }}
+          TG_PASSWORDS: ${{ secrets.TG_PASSWORDS }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
