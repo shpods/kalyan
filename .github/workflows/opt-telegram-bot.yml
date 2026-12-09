@@ -1,0 +1,30 @@
+# Telegram-бот каталога opt/: забирает файлы от партнёров и обновляет opt/data/*.json.
+# Нужны секреты TG_BOT_TOKEN и TG_USERS (см. opt/bot/bot.py).
+name: opt telegram bot
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: opt-telegram-bot
+  cancel-in-progress: false
+
+jobs:
+  poll:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install --quiet openpyxl==3.1.5 xlrd==2.0.1
+      - run: python opt/bot/bot.py
+        env:
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_USERS: ${{ secrets.TG_USERS }}
