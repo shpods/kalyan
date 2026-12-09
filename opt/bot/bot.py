@@ -35,10 +35,11 @@ def tg(method, **params):
     return res['result']
 
 
-def send(chat, text):
+def send(chat, text, reply_to=None):
     for part in [text[i:i + 3900] for i in range(0, len(text), 3900)] or ['…']:
         try:
-            tg('sendMessage', chat_id=chat, text=part, disable_web_page_preview='true')
+            extra = {'reply_to_message_id': reply_to, 'allow_sending_without_reply': 'true'} if reply_to else {}
+            tg('sendMessage', chat_id=chat, text=part, disable_web_page_preview='true', **extra)
         except Exception as e:
             print('send failed', e)
 
@@ -408,19 +409,42 @@ def git(*args):
     return subprocess.run(['git', '-C', ROOT, *args], check=True, capture_output=True, text=True).stdout
 
 
+MENTION_RE = re.compile(r'@\w+bot\b', re.I)
+
+
+def relevant_in_group(m):
+    """В беседе реагируем только на команды каталога, файлы, упоминание бота и ответы боту."""
+    text = (m.get('text') or m.get('caption') or '')
+    if MENTION_RE.search(text) or (m.get('reply_to_message') or {}).get('from', {}).get('is_bot'):
+        return True
+    if m.get('document') and re.search(r'\.(xlsx|xlsm|xls|csv)$', m['document'].get('file_name') or '', re.I):
+        return True
+    t = text.strip()
+    return bool(RM_RE.match(t) or ADD_RE.match(t) or re.match(r'^\s*(верни|отмени|откат)\b', t, re.I))
+
+
 def handle_chat(cat, state, users, pw, chat, msgs):
     h = uid_hash(msgs[0]['from']['id'])
+    for m in msgs:
+        for k in ('text', 'caption'):
+            if m.get(k):
+                m[k] = MENTION_RE.sub('', m[k]).strip()
     allowed = users.get(h)
     texts = [(m.get('text') or m.get('caption') or '').strip() for m in msgs]
     if not allowed:  # без пароля: спрашиваем город один раз и запоминаем
         t = ' '.join(texts).lower()
         got = list(CITIES) if re.search(r'\b(оба|обе|все|both|all)\b', t) else \
             [c for c, ws in {'almaty': ('алм', 'almaty'), 'astana': ('аст', 'astana', 'нур')}.items() if any(w in t for w in ws)]
-        if got:
+        has_cmd = any(m.get('document') for m in msgs) or any(
+            RM_RE.match(strip_city(x)) or ADD_RE.match(strip_city(x)) for x in texts)
+        if got and has_cmd:  # «убери Хулиган Чо в Алматы» — запоминаем город и сразу выполняем
+            state['users'][h] = got; users[h] = got; allowed = got
+        elif got:
             state['users'][h] = got; users[h] = got
             return (f'Готово, ваш город: {", ".join(CITIES[c] for c in got)}. Теперь просто пишите, что убрать или добавить, '
                     'например «убери Хулиган Чо» или «добавь Black Burn Cola 200 и 25 г». Можно прислать ведомость файлом.')
-        return 'Здравствуйте! Это бот каталога shpods. Какой у вас город: Алматы, Астана или оба?'
+        else:
+            return 'Здравствуйте! Это бот каталога shpods. Какой у вас город: Алматы, Астана или оба? (Ответьте на это сообщение.)'
     text = '\n'.join(t for t in texts if t and not t.startswith(('/start', '/help')))
     note = ''
     files = [m for m in msgs if m.get('document')]
@@ -472,9 +496,16 @@ def main():
     chats = {}
     for u in updates:
         m = u.get('message') or {}
-        if m.get('chat', {}).get('id') and m.get('from'):
-            chats.setdefault(m['chat']['id'], []).append(m)
-    replies = [(chat, handle_chat(cat, state, users, pw, chat, msgs)) for chat, msgs in chats.items()]
+        if not (m.get('chat', {}).get('id') and m.get('from')) or m['from'].get('is_bot'):
+            continue
+        group = m['chat'].get('type') in ('group', 'supergroup')
+        if group and not relevant_in_group(m):
+            continue  # обычная переписка в беседе — молчим
+        chats.setdefault((m['chat']['id'], m['from']['id']), []).append(m)
+    replies = []
+    for (chat, _), msgs in chats.items():
+        group = msgs[0]['chat'].get('type') in ('group', 'supergroup')
+        replies.append((chat, handle_chat(cat, state, users, pw, chat, msgs), msgs[-1]['message_id'] if group else None))
     cat.save()
     with open(STATE, 'w', encoding='utf-8') as f:
         json.dump(state, f, ensure_ascii=False, indent=0)
@@ -488,9 +519,9 @@ def main():
             except subprocess.CalledProcessError as e:
                 print('push retry', e.stderr); time.sleep(5)
         else:
-            replies = [(c, 'Не смог сохранить изменения на сайт, попробуйте через 10 минут.') for c, _ in replies]
-    for chat, text in replies:
-        send(chat, text)
+            replies = [(c, 'Не смог сохранить изменения на сайт, попробуйте через 10 минут.', r) for c, _, r in replies]
+    for chat, text, reply_to in replies:
+        send(chat, text, reply_to)
     tg('getUpdates', offset=updates[-1]['update_id'] + 1, timeout=0)
 
 
