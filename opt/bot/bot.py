@@ -412,14 +412,15 @@ def handle_chat(cat, state, users, pw, chat, msgs):
     h = uid_hash(msgs[0]['from']['id'])
     allowed = users.get(h)
     texts = [(m.get('text') or m.get('caption') or '').strip() for m in msgs]
-    if not allowed:
-        words = ' '.join(texts).lower().split()
-        got = next((v for k, v in pw.items() if k in words), None)
+    if not allowed:  # без пароля: спрашиваем город один раз и запоминаем
+        t = ' '.join(texts).lower()
+        got = list(CITIES) if re.search(r'\b(оба|обе|все|both|all)\b', t) else \
+            [c for c, ws in {'almaty': ('алм', 'almaty'), 'astana': ('аст', 'astana', 'нур')}.items() if any(w in t for w in ws)]
         if got:
             state['users'][h] = got; users[h] = got
-            return (f'Доступ открыт: {", ".join(CITIES[c] for c in got)}. Теперь просто пишите, что убрать, добавить '
-                    'или изменить в каталоге, или пришлите прайс файлом.')
-        return 'Здравствуйте! Это бот каталога shpods. Напишите пароль, который вам дал владелец.'
+            return (f'Готово, ваш город: {", ".join(CITIES[c] for c in got)}. Теперь просто пишите, что убрать или добавить, '
+                    'например «убери Хулиган Чо» или «добавь Black Burn Cola 200 и 25 г». Можно прислать ведомость файлом.')
+        return 'Здравствуйте! Это бот каталога shpods. Какой у вас город: Алматы, Астана или оба?'
     text = '\n'.join(t for t in texts if t and not t.startswith(('/start', '/help')))
     note = ''
     files = [m for m in msgs if m.get('document')]
