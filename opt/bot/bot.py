@@ -4,7 +4,8 @@ Claude разбирается и правит opt/data/<город>.json. Зап
 
 Секреты репозитория (Settings → Secrets and variables → Actions):
   TG_BOT_TOKEN       — токен бота от @BotFather
-  ANTHROPIC_API_KEY  — ключ Claude API (console.anthropic.com)
+  ANTHROPIC_API_KEY  — необязательно. Без него бот понимает простые фразы
+                       («убери …», «добавь …», «верни как было», файл); с ним — любой текст (Claude)
   TG_PASSWORDS       — пароли входа: almaty=пароль1,astana=пароль2,all=пароль3
 Партнёр один раз пишет боту пароль своего города — и дальше просто переписывается.
 """
@@ -290,6 +291,108 @@ def assistant(cat, allowed, text, history, file_note=''):
     return 'Запрос получился слишком длинным, разбейте его на части.'
 
 
+# ---------- режим без Claude: простые фразы ----------
+RM_RE = re.compile(r'^\s*(убери|убрать|удали|удалить|нет|закончил\w*|кончил\w*|нету)\b[\s:,-]*', re.I)
+ADD_RE = re.compile(r'^\s*(добавь|добавить|появил\w*|пришл\w*|пришёл|пришел|есть)\b[\s:,-]*', re.I)
+UNDO_RE = re.compile(r'\b(верни|вернуть|отмени|отмена|откат)\b', re.I)
+W_RE = re.compile(r'(\d{2,3})\s*(?:г|гр|g|gr|грамм)?\b', re.I)
+
+
+def city_of(allowed, text):
+    if len(allowed) == 1:
+        return allowed[0]
+    t = text.lower()
+    hits = [c for c, words in {'almaty': ('алм', 'almaty'), 'astana': ('аст', 'astana', 'нур')}.items() if c in allowed and any(w in t for w in words)]
+    return hits[0] if len(hits) == 1 else None
+
+
+def strip_city(s):
+    return re.sub(r'\b(в\s+)?(алмат\w*|астан\w*|almaty|astana)\b', '', s, flags=re.I).strip(' ,.')
+
+
+def phrases(s):
+    return [p.strip(' ,.;') for p in re.split(r'[,;\n]|\s+и\s+(?=[A-Za-zА-Яа-яЁё])', s) if p.strip(' ,.;')]
+
+
+def simple(cat, allowed, text, file_parsed):
+    city = city_of(allowed, text)
+    if not city:
+        return 'Напишите, для какого города: например «убери Хулиган Чо в Алматы».'
+    name = CITIES[city]
+    if file_parsed is not None:
+        tob, coal = file_parsed
+        if not tob and not coal:
+            return 'Не нашёл в файле товаров. Нужна ведомость, где названия вида «Бренд 200 g Вкус, шт».'
+        if re.search(r'добав', text, re.I):
+            r = run_tool(cat, allowed, 'file_add_all', {'city': city})
+            return f'{name}: добавил из файла {r.get("добавлено", 0)} позиций, ничего не убирал.'
+        r = run_tool(cat, allowed, 'file_replace_all', {'city': city})
+        if 'ошибка' in r:
+            return f'{name}: в файле мало позиций, полностью заменять не стал. Если нужно только добавить — пришлите файл с подписью «добавь».'
+        return (f'{name}: обновил по файлу. Новых позиций {r["новых"]}, убрано {r["убрано"]}.\n'
+                f'Сейчас: {r["сейчас"]}.\nЕсли что-то не так — напишите «верни как было».')
+    if UNDO_RE.search(text):
+        r = run_tool(cat, allowed, 'undo', {'city': city})
+        return f'{name}: вернул как было ({r["вернул"]}).' if 'вернул' in r else 'Возвращать нечего.'
+    body = strip_city(text)
+    if RM_RE.match(body):
+        done, missing, unclear = [], [], []
+        for p in phrases(RM_RE.sub('', body, count=1)):
+            hits = run_tool(cat, allowed, 'search', {'city': city, 'query': p})
+            words = [cat.norm(w) for w in p.split() if cat.norm(w)]
+            exact = [x for x in hits['позиции'] if all(w in cat.norm(' '.join([x['бренд'], x['название'], x['описание']])) for w in words)]
+            toks = lambda x: {cat.norm(w) for w in re.split(r'[\s,()/-]+', ' '.join([x['бренд'], x['название'], x['описание']])) if cat.norm(w)}
+            whole = [x for x in exact if all(any(tk == w or tk.startswith(w) for tk in toks(x)) for w in words)]
+            if len(exact) > 1 and len(whole) >= 1:
+                exact = whole
+            if len(exact) == 1:
+                x = exact[0]
+                run_tool(cat, allowed, 'remove', {'city': city, 'ids': [x['id']]})
+                done.append(f'{x["бренд"]} {x["название"]}')
+            elif not exact:
+                missing.append(p)
+            else:
+                unclear.append(p + ': ' + '; '.join(f'{x["бренд"]} {x["название"]}' for x in exact[:6]) + ('…' if len(exact) > 6 else ''))
+        out = [f'{name}: убрал — {", ".join(done)}.'] if done else []
+        if missing: out.append('Не нашёл: ' + ', '.join(missing) + '.')
+        if unclear: out.append('Подходит несколько, напишите точнее:\n' + '\n'.join(unclear))
+        return '\n'.join(out) or 'Не понял, что убрать.'
+    if ADD_RE.match(body):
+        rows = cat.rows[city]
+        brands = sorted({(r[1], r[0]) for r in rows}, key=lambda b: -len(b[0]))
+        done, bad = [], []
+        for p in phrases(ADD_RE.sub('', body, count=1)):
+            ws = [m + ' г' for m in W_RE.findall(p)]
+            rest = W_RE.sub('', p).replace(' г ', ' ').strip(' ,.-')
+            rest = re.sub(r'\s+(г|гр|и)$', '', rest).strip()
+            if ':' in rest:
+                b, n = [x.strip() for x in rest.split(':', 1)]; ty = next((t for bb, t in brands if bb.lower() == b.lower()), 't')
+                b = next((bb for bb, t in brands if bb.lower() == b.lower()), b)
+            else:
+                hit = next(((bb, t) for bb, t in brands if rest.lower().startswith(bb.lower() + ' ')), None)
+                if not hit:
+                    bad.append(p); continue
+                b, ty = hit; n = rest[len(b):].strip()
+            if not n:
+                bad.append(p); continue
+            if not ws:
+                same = [r[5] for r in rows if r[1] == b]
+                ws = same[0][:1] if same else ['шт']
+            r = run_tool(cat, allowed, 'add', {'city': city, 'items': [{'type': ty, 'brand': b, 'name': n, 'weights': ws}]})
+            got = r['добавлено'] + r['добавлены фасовки']
+            done += got if got else [f'{b} {n} (уже есть)']
+        out = [f'{name}: добавил — {", ".join(done)}.'] if done else []
+        if bad:
+            out.append('Не понял бренд: ' + ', '.join(bad) + '. Напишите так: «добавь Бренд: Вкус 200 г».')
+        return '\n'.join(out) or 'Не понял, что добавить.'
+    return ('Я понимаю такие сообщения:\n'
+            '• убери Хулиган Чо, Deus Cola\n'
+            '• добавь Black Burn Cola 200 и 25 г\n'
+            '• добавь Новый бренд: Вкус 200 г\n'
+            '• верни как было\n'
+            '• или пришлите ведомость файлом (с подписью «добавь», если ничего не убирать)')
+
+
 def read_file(msg):
     doc = msg['document']
     name = doc.get('file_name') or 'file'
@@ -325,6 +428,7 @@ def handle_chat(cat, state, users, pw, chat, msgs):
             path, name = read_file(files[-1])
             if path is None:
                 return name
+            cat.file_items['parsed'] = ([], [])
             tob, coal, _ = stock.parse(path, {r[1] for c in allowed for r in cat.rows[c]})
             cat.file_items['parsed'] = (tob, coal)
             brands = sorted({r[1] for r in tob})
@@ -337,6 +441,8 @@ def handle_chat(cat, state, users, pw, chat, msgs):
         except Exception as e:
             print('file error', repr(e))
             note = '[Партнёр прислал файл, но его не удалось прочитать: нужен Excel (.xlsx, .xls) или .csv. Скажи ему об этом.]'
+    if not AKEY:  # режим без Claude
+        return simple(cat, allowed, text, cat.file_items.get('parsed') if files else None)
     if not text and not note:
         return ('Пишите, что поменять в каталоге, например: «убери Хулиган Чо», «добавь Black Burn Cola 200 и 25 г», '
                 '«у Deus закончились Cola и Yuzu». Можно прислать прайс или ведомость файлом.')
@@ -353,8 +459,8 @@ def handle_chat(cat, state, users, pw, chat, msgs):
 
 
 def main():
-    if not TOKEN or not AKEY:
-        print('нет TG_BOT_TOKEN или ANTHROPIC_API_KEY — пропускаю'); return
+    if not TOKEN:
+        print('нет TG_BOT_TOKEN — пропускаю'); return
     updates = tg('getUpdates', timeout=0, allowed_updates='["message"]')
     if not updates:
         print('нет сообщений'); return
