@@ -317,8 +317,11 @@ def phrases(s):
 
 def simple(cat, allowed, text, file_parsed):
     city = city_of(allowed, text)
+    if not city and file_parsed is None and len(allowed) > 1:
+        # город не указан, а доступ к обоим — делаем в каждом городе
+        return '\n'.join(simple(cat, [c], text, None) for c in allowed)
     if not city:
-        return 'Напишите, для какого города: например «убери Хулиган Чо в Алматы».'
+        return 'Для какого города этот файл? Пришлите его ещё раз с подписью «Алматы» или «Астана».'
     name = CITIES[city]
     if file_parsed is not None:
         tob, coal = file_parsed
@@ -370,10 +373,14 @@ def simple(cat, allowed, text, file_parsed):
                 b, n = [x.strip() for x in rest.split(':', 1)]; ty = next((t for bb, t in brands if bb.lower() == b.lower()), 't')
                 b = next((bb for bb, t in brands if bb.lower() == b.lower()), b)
             else:
-                hit = next(((bb, t) for bb, t in brands if rest.lower().startswith(bb.lower() + ' ')), None)
-                if not hit:
-                    bad.append(p); continue
-                b, ty = hit; n = rest[len(b):].strip()
+                hit = next(((bb, t) for bb, t in brands if rest.lower().startswith(bb.lower() + ' ') or rest.lower() == bb.lower()), None)
+                if hit:
+                    b, ty = hit; n = rest[len(b):].strip()
+                else:  # новый бренд: первое слово — бренд, остальное — вкус
+                    parts = rest.split(None, 1)
+                    if not parts:
+                        bad.append(p); continue
+                    b, ty, n = parts[0], 't', (parts[1] if len(parts) > 1 else parts[0])
             if not n:
                 bad.append(p); continue
             if not ws:
