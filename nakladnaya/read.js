@@ -63,19 +63,20 @@ function match(texts,dc){
 /* ---- числа ---- */
 const forms=t=>{const s=(t||'').replace(/[^\d,.]/g,'');if(!/\d/.test(s))return[];const m=s.match(/^(.*)[,.](\d{1,2})$/);if(m)return[+(m[1].replace(/\D/g,'')||0)];const n=+s.replace(/\D/g,'');return n>=1000&&n%100==0?[n/100,n]:[n]};
 /* common: цены, которые встретились у этой граммовки чаще одного раза */
-function quantity(q,p,s,common){
+function quantity(q,p,s,common,noSum){
+  const shaky=/\?$/.test(q||'');q=(q||'').replace('?','');
   const r=q&&/^\d+$/.test(q)&&+q>0?+q:null,P=forms(p),S=forms(s),div=(ps)=>{const A=[];for(const a of ps)for(const b of S)if(a>=50&&b>=a&&b%a==0&&b/a<2000)A.push(b/a);return A};
   const own=div(P),usual=div(common);
   if(r!=null&&(own.includes(r)||usual.includes(r)))return{q:r,ok:1};
   const known=P.some(a=>common.includes(a)),c=own.length?Math.min(...own):null;
   if(c&&known)return{q:c,ok:1};
   if(r==null)return c?{q:c,ok:0}:{q:null,ok:0};
-  return P.length||S.length?{q:r,ok:0}:{q:r,ok:1}}
+  return !noSum&&(P.length||S.length)?{q:r,ok:0}:{q:r,ok:shaky?0:1}}
 
 /* цена верна, если цена × количество = сумма; иначе берём обычную цену этой граммовки и просим проверить */
 function price(q,p,s,cnt){
   const P=forms(p),S=forms(s),top=Object.entries(cnt).sort((a,b)=>b[1]-a[1]||a[0]-b[0]).map(e=>+e[0]),by=(a,b)=>(cnt[b]||0)-(cnt[a]||0)||a-b;
-  if(q){const ok=[...new Set([...P,...top.filter(a=>cnt[a]>1)])].filter(a=>S.includes(a*q)).sort(by);if(ok.length)return{v:ok[0],ok:1}}
+  if(q){const ok=[...new Set([...P,...top.filter(a=>cnt[a]>1)])].filter(a=>S.includes(a*q)).sort(by);if(ok.length)return{v:ok[0],ok:cnt[ok[0]]>1||!(cnt[top[0]]>2)?1:0}}
   if(!P.length&&!S.length&&!top.length)return{v:null,ok:1};
   const near=P.filter(a=>cnt[a]>1).sort(by);
   return near.length?{v:near[0],ok:1}:{v:cnt[top[0]]>1?top[0]:(P.sort(by)[0]??null),ok:0}}
@@ -83,18 +84,34 @@ function price(q,p,s,cnt){
 let rus,num;
 async function init(opt){if(!rus){const t=Tesseract;[rus,num]=await Promise.all([t.createWorker(['rus','eng'],1,opt),t.createWorker('eng',1,opt)]);await num.setParameters({tessedit_char_whitelist:'0123456789,'})}}
 async function read(img,dc,on=()=>{},sig){
-  const w0=img.width,k0=w0<1000?1:Math.min(1,2000/w0);let cv=mk(w0*k0,img.height*k0);cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
+  const w0=img.width,k0=w0<560?2:w0<1000?1:Math.min(1,2000/w0);let cv=mk(w0*k0,img.height*k0);const c0=cv.getContext('2d');c0.fillStyle='#fff';c0.fillRect(0,0,cv.width,cv.height);c0.imageSmoothingQuality='high';c0.drawImage(img,0,0,cv.width,cv.height);
   const a=skew(cv);if(a)cv=rotate(cv,a);
   const M=mask(cv),G=grid(M);if(!G)return{error:'grid'};
-  const cw=G.v.slice(0,-1).map((v,i)=>G.v[i+1][0]-v[1]-1);
-  const cols=G.v.slice(0,-1).map((v,i)=>({x:v[1]+2,w:cw[i]-2})).filter(c=>c.w>8);
-  const ni=cols.reduce((b,c,i)=>c.w>cols[b].w?i:b,0),after=cols.slice(ni+1);if(!after.length)return{error:'grid'};
   const rows=[];for(let i=0;i<G.h.length-1;i++){const y=G.h[i][1]+1,h=G.h[i+1][0]-y;if(h>=9)rows.push({y:y+1,h:h-1})}
+  if(!rows.length)return{error:'grid'};
+  /* рамку сбоку могло срезать краем скриншота: если там в большинстве строк есть текст, это тоже столбец */
+  const side=(x,w)=>w>cv.width*.03&&rows.filter(r=>ink(M,{x,y:r.y,w,h:r.h})).length>rows.length*.6;
+  const V=[...G.v],lx=V[V.length-1][1]+1,fx=V[0][0]-1;
+  if(side(lx+1,cv.width-lx-1))V.push([cv.width,cv.width]);
+  if(side(0,fx-1))V.unshift([-1,-1]);
+  const cols=V.slice(0,-1).map((v,i)=>({x:v[1]+2,w:V[i+1][0]-v[1]-3})).filter(c=>c.w>8);
+  const ni=cols.reduce((b,c,i)=>c.w>cols[b].w?i:b,0),after=cols.slice(ni+1);if(!after.length)return{error:'grid'};
   const cell=(r,c)=>({x:c.x,y:r.y,w:c.w,h:r.h}),out=[];
-  const K=c=>Math.min(6,Math.max(1.5,34/Math.max(6,c)));
+  /* линию между строками не увидели: два числа друг под другом в одной клетке, значит это две строки */
+  for(let i=0;i<rows.length;i++){const r=rows[i];let best=[];
+    for(const c of after){const b=ink(M,cell(r,c));if(!b)continue;const l=textLines(M,b).filter(l=>l.h>=8);if(l.length>best.length)best=l}
+    if(best.length>1){const ys=[r.y,...best.slice(1).map((l,j)=>Math.round(l.y-Math.min(4,(l.y-best[j].y-best[j].h)/2))),r.y+r.h];
+      const N=ys.slice(0,-1).map((y,j)=>({y,h:ys[j+1]-y})).filter(x=>x.h>=9);rows.splice(i,1,...N);i+=N.length-1}}
+  const count=b=>runs(b.w,x=>{for(let y=b.y;y<b.y+b.h;y++)if(M.D[y*M.W+b.x+x])return true;return false}).filter(([a,z])=>z-a>0).length;
+  const amount=async(r,c)=>{const b=ink(M,cell(r,c));if(!b)return'';const n=count(b),t=(await digits(r,c)).replace(/\D/g,'');if(t.length==n)return t;
+    for(const[m,k]of[['8',36],['7',60],['13',44],['6',40]]){await num.setParameters({tessedit_pageseg_mode:m});const u=(await num.recognize(crop(cv,b,k/b.h,30))).data.text.replace(/\D/g,'');if(u.length==n)return u}
+    return t?t+'?':''};
   const digits=async(r,c)=>{const b=ink(M,cell(r,c));if(!b)return'';const k=44/b.h;await num.setParameters({tessedit_pageseg_mode:b.w<b.h*1.1?'10':'7'});
     let t=(await num.recognize(crop(cv,b,k,24))).data.text.trim();if(!t){await num.setParameters({tessedit_pageseg_mode:'8'});t=(await num.recognize(crop(cv,b,k*.7,30))).data.text.trim()}return t.replace(/\s/g,'')};
-  const med=[...rows].map(r=>r.h).sort((x,y)=>x-y)[rows.length>>1];
+  const cash=[];
+  if(after.length>1){const pick=rows.filter((r,i)=>i%Math.ceil(rows.length/8)==0||i==rows.length-1);
+    for(const c of after.slice(1)){let k=0;for(const r of pick)if(forms(await digits(r,c)).some(v=>v>=50))k++;if(k>=pick.length*.4)cash.push(c)}}
+  const pc=cash.length>1?cash[cash.length-2]:cash[0]||null,sc=cash.length>1?cash[cash.length-1]:null;
   for(let i=0;i<rows.length;i++){
     if(sig?.aborted)throw{code:'cancelled'};
     const r=rows[i],nc=cell(r,cols[ni]),b=ink(M,nc);if(!b){on(i+1,rows.length);continue}
@@ -102,19 +119,27 @@ async function read(img,dc,on=()=>{},sig){
     const rd=async px=>{const d=[];for(const l of L){await rus.setParameters({tessedit_pageseg_mode:l.h>lh*.9&&L.length==1&&l.h>cv.width/28?'6':'7'});
       d.push(...words(await rus.recognize(crop(cv,l,Math.max(1,px/lh),18),{},{blocks:true,text:true})).filter(w=>w.confidence>12||/\d/.test(w.text)))}
       T.push({t:d.map(w=>w.text).join(' '),c:d.length?d.reduce((s,w)=>s+w.confidence,0)/d.length:0})};
-    const nums=(async()=>{const z=[];for(const c of[ni?cols[ni-1]:null,after[0],after.length>2?after[after.length-2]:null,after.length>2?after[after.length-1]:null])z.push(c?await digits(r,c):'');return z})();
+    const nums=(async()=>{
+      const n=ni?await digits(r,cols[ni-1]):'',q=await amount(r,after[0]),p=pc?await digits(r,pc):'',s=sc?await digits(r,sc):'';
+      if(!pc||!sc)return[n,q,p,s];
+      const A=[q.replace('?','')],P=[p],S=[s],fit=()=>{for(const a of A)for(const b of P)for(const c of S)if(+a>0&&forms(b).some(x=>x>=50&&forms(c).includes(x*a)))return[n,a,b,c]};
+      let ok=fit();if(ok)return ok;
+      /* не сошлось: перечитываем те же клетки в других размерах */
+      const again=async(c,o,m,k)=>{const b=ink(M,cell(r,c));if(!b)return;await num.setParameters({tessedit_pageseg_mode:m});const t=(await num.recognize(crop(cv,b,k/b.h,20))).data.text.replace(/\s/g,'');if(t)o.push(t)};
+      for(const[m,k]of[['7',32],['8',60],['13',40]]){await again(pc,P,m,k);await again(sc,S,m,k);await again(after[0],A,m=='7'?'10':m,k);if(ok=fit())return ok}
+      return[n,q,p,s]})();
     await rd(44);let m=match(T.map(t=>t.t),dc);
     if(!m||m.q<.88){await rd(62);m=match(T.map(t=>t.t),dc)}
     const[n,q,p,s]=await nums;
     out.push({n:/^\d+$/.test(n)?+n:null,raw:clean(T.sort((x,y)=>y.c-x.c)[0].t),c:T[0].c,m,q,p,s,box:{x:cols[0].x,y:r.y-2,w:cols[cols.length-1].x+cols[cols.length-1].w-cols[0].x,h:r.h+3}});
     on(i+1,rows.length)}
-  return{out,cv,angle:a,rows:rows.length}}
+  return{out,cv,cash:cash.length,angle:a,rows:rows.length}}
 function finish(res){
   const o=[],wt=r=>(r.m?.brand||'')+'|'+(r.m?.w||''),cnt={};
   for(const r of res.out)for(const a of forms(r.p)){const k=wt(r);(cnt[k]??={})[a]=(cnt[k][a]||0)+1}
   for(const r of res.out){
     const common=Object.entries(cnt[wt(r)]||{}).filter(e=>e[1]>1).map(e=>+e[0]);
-    const Q=quantity(r.q,r.p,r.s,common),c0=cut(r.raw);
+    const Q=quantity(r.q,r.p,r.s,common,res.cash<2),c0=cut(r.raw);
     if(Q.q==null&&!r.p&&!r.s)continue;                     /* шапка и пустые */
     if(!r.n&&!c0&&!r.p)continue;
     let name=r.raw,sure=r.c>=78;const m=r.m;

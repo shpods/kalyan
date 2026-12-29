@@ -73,7 +73,7 @@ dialog input,dialog textarea{color:var(--ink);background:var(--soft);border:1px 
 <div id="note" role="status" hidden></div>
 <div class="tools"><label><input type="checkbox" id="pr">С ценами</label><label><input type="checkbox" id="fl">Показать вкусы</label><label id="lshort"><input type="checkbox" id="short">Без скобок</label><button id="addrow">+ Строка</button></div>
 <div id="list"></div>
-<p id="empty" hidden>Загрузи фото накладной. Можно сразу несколько страниц, в любом порядке. Лучше всего читаются скриншоты и ровные чёткие фото.</p>
+<p id="empty" hidden>Загрузи фото накладной. Можно сразу несколько страниц, в любом порядке. Лучше всего читаются скриншоты и ровные чёткие фото. Столбцы с ценой и суммой должны быть видны целиком.</p>
 </main>
 <div class="foot"><div class="in"><button id="copy">Скопировать список</button></div></div>
 <div id="toast" role="status" hidden><span id="tt"></span><button id="undo">Вернуть</button></div>
@@ -84,12 +84,13 @@ dialog input,dialog textarea{color:var(--ink);background:var(--soft);border:1px 
 <div class="two"><button type="button" id="del">Удалить</button><button type="button" id="cancel">Отмена</button><button class="ok">Сохранить</button></div>
 </form></dialog>
 
-<script src="lib/tesseract.min.js"></script><script src="read.js?v=3"></script>
+<script src="lib/tesseract.min.js"></script><script src="read.js?v=4"></script>
 <script>{
 const $=i=>document.getElementById(i),KEY='nakl-v2';
 
 let S={rows:[],note:'',short:false},prev=null,ed=-1,ctl=null,timer;
 try{const v=JSON.parse(localStorage.getItem(KEY));if(v&&Array.isArray(v.rows))S=v}catch{}
+if(S.rows.length&&S.rows.every(r=>r.price===undefined))S.note='Это старый список, в нём нет цен. Нажми «Новая накладная» и загрузи фото ещё раз.';
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
 const num=s=>{const t=String(s??'').replace(/[\s\u00a0\u202f]/g,'').replace(',','.');return t&&isFinite(t)?+t:NaN};
 const word=(n,a,b,c)=>{const m=n%100,d=n%10;return m>10&&m<15?c:d==1?a:d>1&&d<5?b:c};
