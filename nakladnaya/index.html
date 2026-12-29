@@ -33,7 +33,7 @@ header :focus-visible,header input:focus-visible+.btn{outline-color:#fff}
 </style>
 <header><div class="in">
 <h1>Табак из накладной</h1>
-<div class="sum"><b id="tq">0</b><span id="tp"></span></div>
+<div class="sum"><b id="tq">0</b><span id="tp"></span><span id="tm" hidden></span></div>
 <div class="acts" id="acts">
 <input class="file" type="file" id="fnew" accept="image/*" multiple><label class="btn main" for="fnew">Новая накладная</label>
 <input class="file" type="file" id="fadd" accept="image/*" multiple><label class="btn alt" for="fadd" id="ladd">Добавить фото</label>
@@ -43,7 +43,7 @@ header :focus-visible,header input:focus-visible+.btn{outline-color:#fff}
 
 <style>
 #note{margin-top:16px;padding:14px 16px;border-radius:12px;background:var(--soft);white-space:pre-line}
-.tools{display:flex;gap:10px;align-items:center;justify-content:space-between;padding-top:16px}
+.tools{display:flex;gap:10px;align-items:center;justify-content:flex-start;column-gap:22px;padding-top:16px}
 .tools label{display:flex;gap:10px;align-items:center;min-height:44px}.tools input{width:22px;height:22px;accent-color:var(--band)}
 .tools{flex-wrap:wrap}.tools button{background:var(--soft)}
 #list.sum1{columns:1;max-width:640px}.sum1 section{border-top:1px solid var(--line)}.sum1 section:first-child{border:0}
@@ -66,10 +66,12 @@ dialog::backdrop{background:#0009}
 dialog form{display:grid;gap:14px}#ei{width:100%;border-radius:8px;border:1px solid var(--line);background:#fff}dialog label{display:grid;gap:6px;font-size:14px;color:var(--mute)}
 dialog input,dialog textarea{color:var(--ink);background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:11px 12px;font-size:16px;width:100%;resize:vertical}
 .two{display:flex;gap:10px}.two button{flex:1 1 auto;padding-inline:12px;background:var(--soft)}.two .ok{background:var(--band);color:#fff}
+#tm{flex-basis:100%;font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
+.g small.p,.r small.p{color:var(--mute);font-weight:500;font-size:14px;margin-top:3px}.v{text-align:right;flex:none}.v small{white-space:nowrap}
 </style>
 <main class="in">
 <div id="note" role="status" hidden></div>
-<div class="tools"><label><input type="checkbox" id="fl">Показать вкусы</label><label id="lshort"><input type="checkbox" id="short">Без скобок</label><button id="addrow">+ Строка</button></div>
+<div class="tools"><label><input type="checkbox" id="pr">С ценами</label><label><input type="checkbox" id="fl">Показать вкусы</label><label id="lshort"><input type="checkbox" id="short">Без скобок</label><button id="addrow">+ Строка</button></div>
 <div id="list"></div>
 <p id="empty" hidden>Загрузи фото накладной. Можно сразу несколько страниц, в любом порядке. Лучше всего читаются скриншоты и ровные чёткие фото.</p>
 </main>
@@ -78,11 +80,11 @@ dialog input,dialog textarea{color:var(--ink);background:var(--soft);border:1px 
 <dialog id="dlg"><form method="dialog" id="ef">
 <img id="ei" alt="Эта строка на фото" hidden>
 <label>Табак<textarea id="en" rows="3" required></textarea></label>
-<label>Количество<input id="eq" inputmode="decimal" required></label>
+<div class="two"><label>Количество<input id="eq" inputmode="decimal" required></label><label>Цена за штуку, ₸<input id="ec" inputmode="decimal"></label></div>
 <div class="two"><button type="button" id="del">Удалить</button><button type="button" id="cancel">Отмена</button><button class="ok">Сохранить</button></div>
 </form></dialog>
 
-<script src="lib/tesseract.min.js"></script><script src="read.js"></script>
+<script src="lib/tesseract.min.js"></script><script src="read.js?v=3"></script>
 <script>{
 const $=i=>document.getElementById(i),KEY='nakl-v2';
 
@@ -96,6 +98,13 @@ const nm=s=>S.short?(s.replace(/\s*\([^)]*\)/g,'').trim()||s):s;
 const split=s=>{const m=s.match(/^(.*?\d+\s*(?:gr|g|гр|г))\.?(?=\s)\s+(.+)$/i);return m?[m[1],m[2]]:['Остальное',s]};
 const groups=()=>{const m=new Map;S.rows.forEach((r,i)=>{const[g,t]=split(r.name),k=g.toLowerCase().replace(/\s/g,'');m.has(k)||m.set(k,{g,a:[]});m.get(k).a.push({r,i,t})});return[...m.values()]};
 const total=a=>a.reduce((s,r)=>s+(r.qty||0),0);
+const money=n=>String(Math.round(n*100)/100).replace('.',',').replace(/\B(?=(\d{3})+(?!\d))/g,'\u00a0')+'\u00a0₸';
+const cost=a=>a.reduce((s,r)=>s+(r.price>0?r.price*(r.qty||0):0),0);
+const priced=()=>S.pr!==false&&S.rows.some(r=>r.price>0);
+/* цена за штуку у группы: одна или от и до; нет цены хотя бы у одной строки, значит сумма неполная */
+const per=a=>{const p=[...new Set(a.map(r=>r.price).filter(x=>x>0))].sort((x,y)=>x-y);return p.length?p.length>1?`от ${money(p[0])} до ${money(p[p.length-1])}`:money(p[0]):'цены нет'};
+const full=a=>a.every(r=>r.price>0);
+const why=b=>'Проверь '+[b&2&&'название',b&1&&'количество',b&4&&'цену'].filter(Boolean).join(', ');
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 
 const openG=new Set;
@@ -103,30 +112,34 @@ function draw(){
   const n=S.rows.length;
   $('tq').textContent=fmt(total(S.rows));
   $('tp').textContent=`шт, ${n} ${word(n,'позиция','позиции','позиций')}`;
+  const P=priced();$('tm').hidden=!P;$('tm').textContent=P?(full(S.rows)?'':'минимум ')+money(cost(S.rows)):'';$('pr').checked=S.pr!==false;
   $('note').hidden=!S.note;$('note').textContent=S.note;
   $('short').checked=S.short;$('fl').checked=!!S.fl;$('lshort').hidden=$('addrow').hidden=!S.fl;$('list').className=S.fl?'':'sum1';$('empty').hidden=n>0;$('list').hidden=!n;$('copy').disabled=!n;$('ladd').hidden=!n;
   $('list').replaceChildren(...groups().map(({g,a})=>{
     const s=el('section'),sum=fmt(total(a.map(x=>x.r)));
-    if(S.fl){const h=el('h2');h.append(el('span','',g),el('span','',sum));s.append(h)}
-    else{const h=el('button','g'),l=el('span','',g),k=a.filter(x=>x.r.bad).length,on=openG.has(g);if(k)l.append(el('small','',`Проверь ${k} ${word(k,'строку','строки','строк')}`));
-      h.append(l,el('b','',sum));h.setAttribute('aria-expanded',on);h.onclick=()=>{on?openG.delete(g):openG.add(g);draw()};s.append(h);if(!on)return s}
-    for(const{r,i,t}of a){const b=el('button','r'+(r.bad?' bad':'')),l=el('span','',nm(t));if(r.bad)l.append(el('small','',r.bad==2?'Проверь название':r.bad==1?'Проверь количество':'Проверь название и количество'));b.append(l,el('b','',isNaN(r.qty)||r.qty==null?'?':fmt(r.qty)));b.onclick=()=>edit(i);s.append(b)}
+    if(S.fl){const h=el('h2');h.append(el('span','',g),el('span','',P?`${sum} шт, ${money(cost(a.map(x=>x.r)))}`:sum));s.append(h)}
+    else{const h=el('button','g'),l=el('span','',g),k=a.filter(x=>x.r.bad).length,on=openG.has(g);if(P)l.append(el('small','p',per(a.map(x=>x.r))+(per(a.map(x=>x.r))=='цены нет'?'':' за шт')));if(k)l.append(el('small','',`Проверь ${k} ${word(k,'строку','строки','строк')}`));
+      const v=el('span','v');v.append(el('b','',sum));if(P)v.append(el('small','p',money(cost(a.map(x=>x.r)))));h.append(l,v);h.setAttribute('aria-expanded',on);h.onclick=()=>{on?openG.delete(g):openG.add(g);draw()};s.append(h);if(!on)return s}
+    for(const{r,i,t}of a){const b=el('button','r'+(r.bad?' bad':'')),l=el('span','',nm(t));if(P)l.append(el('small','p',r.price>0?money(r.price)+' за шт':'цены нет'));if(r.bad)l.append(el('small','',why(r.bad)));b.append(l,el('b','',isNaN(r.qty)||r.qty==null?'?':fmt(r.qty)));b.onclick=()=>edit(i);s.append(b)}
     return s}));
 }
 function toast(t,undo){$('tt').textContent=t;$('undo').hidden=!undo;$('toast').hidden=false;clearTimeout(timer);timer=setTimeout(()=>$('toast').hidden=true,undo?8000:2500)}
 function change(f,msg){prev=JSON.stringify(S);f();save();draw();if(msg)toast(msg,true)}
 $('undo').onclick=()=>{if(prev)S=JSON.parse(prev);prev=null;save();draw();$('toast').hidden=true};
+$('pr').onchange=e=>{S.pr=e.target.checked;save();draw()};
 $('fl').onchange=e=>{S.fl=e.target.checked;save();draw()};
 $('short').onchange=e=>{S.short=e.target.checked;save();draw()};
 
-function edit(i){ed=i;const r=S.rows[i];$('en').value=r?r.name:'';$('eq').value=r&&r.qty!=null&&!isNaN(r.qty)?fmt(r.qty):'';$('eq').setCustomValidity('');$('del').hidden=!r;$('ei').hidden=!r?.img;if(r?.img)$('ei').src=r.img;$('dlg').showModal()}
+function edit(i){ed=i;const r=S.rows[i];$('en').value=r?r.name:'';$('eq').value=r&&r.qty!=null&&!isNaN(r.qty)?fmt(r.qty):'';$('ec').value=r?.price>0?String(r.price).replace('.',','):'';$('eq').setCustomValidity('');$('del').hidden=!r;$('ei').hidden=!r?.img;if(r?.img)$('ei').src=r.img;$('dlg').showModal()}
 $('addrow').onclick=()=>edit(-1);$('cancel').onclick=()=>$('dlg').close();
 $('del').onclick=()=>{$('dlg').close();change(()=>S.rows.splice(ed,1),'Строка удалена')};
 $('eq').oninput=()=>$('eq').setCustomValidity(num($('eq').value)>=0?'':'Напиши число');
 $('ef').onsubmit=e=>{const q=num($('eq').value),name=$('en').value.replace(/\s+/g,' ').trim();if(!name||!(q>=0)){e.preventDefault();return}
-  change(()=>{const r={...(S.rows[ed]||{}),name,qty:q};delete r.bad;delete r.img;ed<0?S.rows.push(r):S.rows[ed]=r},ed<0?'Строка добавлена':'Сохранено')};
+  change(()=>{const r={...(S.rows[ed]||{}),name,qty:q,price:num($('ec').value)>0?num($('ec').value):null};delete r.bad;delete r.img;ed<0?S.rows.push(r):S.rows[ed]=r},ed<0?'Строка добавлена':'Сохранено')};
 
-const text=()=>!S.fl?groups().map(({g,a})=>`${g} — ${fmt(total(a.map(x=>x.r)))}`).join('\n')+`\n\nИтого — ${fmt(total(S.rows))}`:groups().map(({a})=>a.map(({r})=>`${nm(r.name)} — ${r.qty==null||isNaN(r.qty)?'?':fmt(r.qty)}`).join('\n')).join('\n\n');
+const line=(t,a)=>{const q=fmt(total(a));if(!priced())return`${t} — ${q}`;const p=new Set(a.map(r=>r.price));return full(a)?`${t} — ${q} шт${p.size==1?` × ${money(a[0].price)}`:''} = ${money(cost(a))}`:`${t} — ${q} шт, цена ?`};
+const text=()=>(S.fl?groups().map(({a})=>a.map(({r})=>line(nm(r.name),[r])).join('\n')).join('\n\n'):groups().map(({g,a})=>line(g,a.map(x=>x.r))).join('\n'))
+  +`\n\nИтого — ${fmt(total(S.rows))}${priced()?` шт, ${full(S.rows)?'':'минимум '}${money(cost(S.rows))}`:''}`;
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(text());toast('Список скопирован')}catch{
   const t=el('textarea');t.value=text();document.body.append(t);t.select();const ok=document.execCommand('copy');t.remove();toast(ok?'Список скопирован':'Не получилось скопировать')}};
 
@@ -149,8 +162,8 @@ async function load(files,add){
       const r=await Nak.read(im,D,(a,b)=>say(`${w}: ${a} из ${b} строк`),sig);
       const rows=r.error?[]:Nak.finish(r);
       if(!rows.length){msg.push(`Фото ${i+1}: не вижу таблицу. Нужен скриншот или ровное чёткое фото целиком.`);continue}
-      if(rows.filter(x=>x.bad&1).length>rows.length*.3||rows.every(x=>!x.n)){rough=true;msg.push(`Фото ${i+1} плохо читается: количество может быть неверным и строки могли потеряться. Лучше загрузи скриншот.`)}
-      for(const x of rows){const o={n:x.n,name:x.name,qty:x.qty};if(x.bad){o.bad=x.bad;const b=x.box,k=Math.min(2,900/b.w);o.img=Nak.crop(r.cv,b,k,4).toDataURL('image/jpeg',.7)}got.push(o)}
+      if(rows.filter(x=>x.bad&5).length>rows.length*.3||rows.every(x=>!x.n)){rough=true;msg.push(`Фото ${i+1} плохо читается: количество может быть неверным и строки могли потеряться. Лучше загрузи скриншот.`)}
+      for(const x of rows){const o={n:x.n,name:x.name,qty:x.qty,price:x.price};if(x.bad){o.bad=x.bad;const b=x.box,k=Math.min(2,900/b.w);o.img=Nak.crop(r.cv,b,k,4).toDataURL('image/jpeg',.7)}got.push(o)}
     }
   }catch(e){if(e?.code=='cancelled')stopped=true;else{console.error(e);msg.push('Не получилось прочитать. Проверь интернет и попробуй ещё раз.')}}
   ctl=null;$('acts').hidden=false;$('prog').hidden=true;

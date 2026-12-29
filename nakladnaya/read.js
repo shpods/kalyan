@@ -72,6 +72,14 @@ function quantity(q,p,s,common){
   if(r==null)return c?{q:c,ok:0}:{q:null,ok:0};
   return P.length||S.length?{q:r,ok:0}:{q:r,ok:1}}
 
+/* цена верна, если цена × количество = сумма; иначе берём обычную цену этой граммовки и просим проверить */
+function price(q,p,s,cnt){
+  const P=forms(p),S=forms(s),top=Object.entries(cnt).sort((a,b)=>b[1]-a[1]||a[0]-b[0]).map(e=>+e[0]),by=(a,b)=>(cnt[b]||0)-(cnt[a]||0)||a-b;
+  if(q){const ok=[...new Set([...P,...top.filter(a=>cnt[a]>1)])].filter(a=>S.includes(a*q)).sort(by);if(ok.length)return{v:ok[0],ok:1}}
+  if(!P.length&&!S.length&&!top.length)return{v:null,ok:1};
+  const near=P.filter(a=>cnt[a]>1).sort(by);
+  return near.length?{v:near[0],ok:1}:{v:cnt[top[0]]>1?top[0]:(P.sort(by)[0]??null),ok:0}}
+
 let rus,num;
 async function init(opt){if(!rus){const t=Tesseract;[rus,num]=await Promise.all([t.createWorker(['rus','eng'],1,opt),t.createWorker('eng',1,opt)]);await num.setParameters({tessedit_char_whitelist:'0123456789,'})}}
 async function read(img,dc,on=()=>{},sig){
@@ -113,7 +121,8 @@ function finish(res){
     if(m&&m.x&&m.q>=.84&&m.gap>=.05){name=`${m.brand} ${m.w}g ${m.x.n}${m.x.r?` (${m.x.r})`:''}`.replace(/(\S)- /g,'$1-');sure=true}
     else if(m)name=`${m.brand} ${m.w}g ${m.f}`;
     else sure=false;
-    o.push({n:r.n,name,qty:Q.q,p:r.p,s:r.s,bad:(Q.ok?0:1)|(sure?0:2),box:r.box,raw:r.raw,q:m?.q})}
+    const C=price(Q.q,r.p,r.s,cnt[wt(r)]||{});
+    o.push({n:r.n,name,qty:Q.q,price:C.v,p:r.p,s:r.s,bad:(Q.ok?0:1)|(sure?0:2)|(C.ok?0:4),box:r.box,raw:r.raw,q:m?.q})}
   /* одно и то же дважды: скорее всего ошиблись в названии */
   const seen={};for(const r of o){const k=r.name.toLowerCase();if(seen[k]){seen[k].bad|=2;r.bad|=2}seen[k]=r}
   /* номер строки: восстанавливаем по соседям */
