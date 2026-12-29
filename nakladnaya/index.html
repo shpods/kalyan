@@ -45,7 +45,11 @@ header :focus-visible,header input:focus-visible+.btn{outline-color:#fff}
 #note{margin-top:16px;padding:14px 16px;border-radius:12px;background:var(--soft);white-space:pre-line}
 .tools{display:flex;gap:10px;align-items:center;justify-content:space-between;padding-top:16px}
 .tools label{display:flex;gap:10px;align-items:center;min-height:44px}.tools input{width:22px;height:22px;accent-color:var(--band)}
-.tools button{background:var(--soft)}
+.tools{flex-wrap:wrap}.tools button{background:var(--soft)}
+#list.sum1{columns:1;max-width:640px}.sum1 section{border-top:1px solid var(--line)}.sum1 section:first-child{border:0}
+.g{display:flex;width:100%;justify-content:space-between;align-items:center;gap:14px;text-align:left;background:none;border-radius:0;padding:13px 0;font-size:18px;font-weight:600}
+.g b{font-size:24px;line-height:1;font-weight:700;color:var(--key);font-variant-numeric:tabular-nums}
+.g small{display:block;font-size:13px;color:var(--warn)}.sum1 .r{padding-left:14px}
 #list{columns:2;column-gap:40px;padding-block:8px 110px}
 @media(max-width:680px){#list{columns:1}}
 section h2{display:flex;justify-content:space-between;gap:12px;margin:0;padding:18px 0 6px;font-size:17px;font-weight:700;color:var(--key);break-after:avoid}
@@ -65,7 +69,7 @@ dialog input,dialog textarea{color:var(--ink);background:var(--soft);border:1px 
 </style>
 <main class="in">
 <div id="note" role="status" hidden></div>
-<div class="tools"><label><input type="checkbox" id="short">Без скобок</label><button id="addrow">+ Строка</button></div>
+<div class="tools"><label><input type="checkbox" id="fl">Показать вкусы</label><label id="lshort"><input type="checkbox" id="short">Без скобок</label><button id="addrow">+ Строка</button></div>
 <div id="list"></div>
 <p id="empty" hidden>Загрузи фото накладной. Можно сразу несколько страниц, в любом порядке. Лучше всего читаются скриншоты и ровные чёткие фото.</p>
 </main>
@@ -94,20 +98,25 @@ const groups=()=>{const m=new Map;S.rows.forEach((r,i)=>{const[g,t]=split(r.name
 const total=a=>a.reduce((s,r)=>s+(r.qty||0),0);
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 
+const openG=new Set;
 function draw(){
   const n=S.rows.length;
   $('tq').textContent=fmt(total(S.rows));
   $('tp').textContent=`шт, ${n} ${word(n,'позиция','позиции','позиций')}`;
   $('note').hidden=!S.note;$('note').textContent=S.note;
-  $('short').checked=S.short;$('empty').hidden=n>0;$('list').hidden=!n;$('copy').disabled=!n;$('ladd').hidden=!n;
+  $('short').checked=S.short;$('fl').checked=!!S.fl;$('lshort').hidden=$('addrow').hidden=!S.fl;$('list').className=S.fl?'':'sum1';$('empty').hidden=n>0;$('list').hidden=!n;$('copy').disabled=!n;$('ladd').hidden=!n;
   $('list').replaceChildren(...groups().map(({g,a})=>{
-    const s=el('section'),h=el('h2');h.append(el('span','',g),el('span','',fmt(total(a.map(x=>x.r)))));s.append(h);
+    const s=el('section'),sum=fmt(total(a.map(x=>x.r)));
+    if(S.fl){const h=el('h2');h.append(el('span','',g),el('span','',sum));s.append(h)}
+    else{const h=el('button','g'),l=el('span','',g),k=a.filter(x=>x.r.bad).length,on=openG.has(g);if(k)l.append(el('small','',`Проверь ${k} ${word(k,'строку','строки','строк')}`));
+      h.append(l,el('b','',sum));h.setAttribute('aria-expanded',on);h.onclick=()=>{on?openG.delete(g):openG.add(g);draw()};s.append(h);if(!on)return s}
     for(const{r,i,t}of a){const b=el('button','r'+(r.bad?' bad':'')),l=el('span','',nm(t));if(r.bad)l.append(el('small','',r.bad==2?'Проверь название':r.bad==1?'Проверь количество':'Проверь название и количество'));b.append(l,el('b','',isNaN(r.qty)||r.qty==null?'?':fmt(r.qty)));b.onclick=()=>edit(i);s.append(b)}
     return s}));
 }
 function toast(t,undo){$('tt').textContent=t;$('undo').hidden=!undo;$('toast').hidden=false;clearTimeout(timer);timer=setTimeout(()=>$('toast').hidden=true,undo?8000:2500)}
 function change(f,msg){prev=JSON.stringify(S);f();save();draw();if(msg)toast(msg,true)}
 $('undo').onclick=()=>{if(prev)S=JSON.parse(prev);prev=null;save();draw();$('toast').hidden=true};
+$('fl').onchange=e=>{S.fl=e.target.checked;save();draw()};
 $('short').onchange=e=>{S.short=e.target.checked;save();draw()};
 
 function edit(i){ed=i;const r=S.rows[i];$('en').value=r?r.name:'';$('eq').value=r&&r.qty!=null&&!isNaN(r.qty)?fmt(r.qty):'';$('eq').setCustomValidity('');$('del').hidden=!r;$('ei').hidden=!r?.img;if(r?.img)$('ei').src=r.img;$('dlg').showModal()}
@@ -117,7 +126,7 @@ $('eq').oninput=()=>$('eq').setCustomValidity(num($('eq').value)>=0?'':'Напи
 $('ef').onsubmit=e=>{const q=num($('eq').value),name=$('en').value.replace(/\s+/g,' ').trim();if(!name||!(q>=0)){e.preventDefault();return}
   change(()=>{const r={...(S.rows[ed]||{}),name,qty:q};delete r.bad;delete r.img;ed<0?S.rows.push(r):S.rows[ed]=r},ed<0?'Строка добавлена':'Сохранено')};
 
-const text=()=>groups().map(({a})=>a.map(({r})=>`${nm(r.name)} — ${r.qty==null||isNaN(r.qty)?'?':fmt(r.qty)}`).join('\n')).join('\n\n');
+const text=()=>!S.fl?groups().map(({g,a})=>`${g} — ${fmt(total(a.map(x=>x.r)))}`).join('\n')+`\n\nИтого — ${fmt(total(S.rows))}`:groups().map(({a})=>a.map(({r})=>`${nm(r.name)} — ${r.qty==null||isNaN(r.qty)?'?':fmt(r.qty)}`).join('\n')).join('\n\n');
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(text());toast('Список скопирован')}catch{
   const t=el('textarea');t.value=text();document.body.append(t);t.select();const ok=document.execCommand('copy');t.remove();toast(ok?'Список скопирован':'Не получилось скопировать')}};
 
@@ -154,9 +163,9 @@ async function load(files,add){
   if(one){all.sort((a,b)=>a.n-b.n);const miss=[];for(let n=1;n<=Math.max(...ns);n++)if(!ns.includes(n))miss.push(n);
     if(miss.length)msg.push(`Нет строк с номерами: ${miss.length>12?miss.slice(0,12).join(', ')+'…':miss.join(', ')}. Возможно, не хватает страницы.`)}
   if(dup)msg.push(`Повторы с соседних фото убраны: ${dup}.`);
-  const bad=all.filter(r=>r.bad).length;if(bad)msg.push(`Проверь ${bad} ${word(bad,'строку','строки','строк')}, отмечено красным. Нажми на строку, и увидишь её на фото.`);
+  const bad=all.filter(r=>r.bad).length;if(bad)msg.push(`Проверь ${bad} ${word(bad,'строку','строки','строк')}, отмечено красным. Нажми на табак, потом на красную строку, и увидишь её на фото.`);
   if(one&&!bad&&!rough&&!msg.length)msg.push('Все строки на месте, количество сошлось с ценой и суммой.');
-  change(()=>{S.rows=all;S.note=msg.join('\n')},add?'Фото добавлены':'Новый список готов');scrollTo(0,0);
+  openG.clear();change(()=>{S.rows=all;S.note=msg.join('\n')},add?'Фото добавлены':'Новый список готов');scrollTo(0,0);
 }
 for(const[i,a]of[['fnew',false],['fadd',true]])$(i).onchange=e=>{const f=[...e.target.files];e.target.value='';load(f,a)};
 $('stop').onclick=()=>ctl?.abort();
