@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Табак из накладной</title>
+<meta name="robots" content="noindex">
+<meta name="description" content="Загрузи фото накладной и получи список: табак и количество.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#170d11);--ink:light-dark(#1d1014,#f6ecef);--mute:light-dark(#6d5860,#b9a2aa);--line:light-dark(#eadfe3,#3a262d);--band:light-dark(#85123f,#5e0c2c);--soft:light-dark(#f8eef2,#26161c);--key:light-dark(#85123f,#ff9dbf);--warn:light-dark(#b00020,#ff8f9c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.4 Montserrat,system-ui,sans-serif;overflow-x:clip}
+button,input,textarea,.btn{font:inherit;color:inherit}
+button,.btn{min-height:46px;padding:10px 18px;border:0;border-radius:12px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;text-align:center}
+:focus-visible,input[type=file]:focus-visible+.btn{outline:3px solid var(--key);outline-offset:2px}
+[hidden]{display:none!important}
+.file{position:absolute;opacity:0;width:1px;height:1px}
+.in{max-width:1080px;margin:auto;padding-inline:16px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+header{background:var(--band);color:#fff;padding-block:22px}
+header .in{display:grid;gap:18px}
+h1{font-size:22px;line-height:1.15;margin:0;font-weight:700}
+.sum{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.sum b{font-size:60px;line-height:1;font-weight:700;font-variant-numeric:tabular-nums}
+.acts{display:flex;gap:10px;flex-wrap:wrap}
+.acts .btn{flex:1 1 150px;max-width:320px}
+.main{background:#fff;color:#85123f}.alt{background:#ffffff26;color:#fff}
+header :focus-visible,header input:focus-visible+.btn{outline-color:#fff}
+#prog{display:flex;align-items:center;gap:12px}#prog span{flex:1}
+</style>
+<header><div class="in">
+<h1>Табак из накладной</h1>
+<div class="sum"><b id="tq">0</b><span id="tp"></span></div>
+<div class="acts" id="acts">
+<input class="file" type="file" id="fnew" accept="image/*" multiple><label class="btn main" for="fnew">Новая накладная</label>
+<input class="file" type="file" id="fadd" accept="image/*" multiple><label class="btn alt" for="fadd" id="ladd">Добавить фото</label>
+</div>
+<div id="prog" hidden><span id="pt" role="status"></span><button class="alt" id="stop">Стоп</button></div>
+</div></header>
+
+<style>
+#note{margin-top:16px;padding:14px 16px;border-radius:12px;background:var(--soft);white-space:pre-line}
+.tools{display:flex;gap:10px;align-items:center;justify-content:space-between;padding-top:16px}
+.tools label{display:flex;gap:10px;align-items:center;min-height:44px}.tools input{width:22px;height:22px;accent-color:var(--band)}
+.tools button{background:var(--soft)}
+#list{columns:2;column-gap:40px;padding-block:8px 110px}
+@media(max-width:680px){#list{columns:1}}
+section h2{display:flex;justify-content:space-between;gap:12px;margin:0;padding:18px 0 6px;font-size:17px;font-weight:700;color:var(--key);break-after:avoid}
+.r{display:flex;width:100%;gap:14px;justify-content:space-between;text-align:left;background:none;border-top:1px solid var(--line);border-radius:0;padding:10px 0;font-weight:500;break-inside:avoid}
+.r b{font-weight:700;font-variant-numeric:tabular-nums}
+.r.bad{color:var(--warn)}.r small{display:block;font-size:13px}
+#empty{padding:20px 0;color:var(--mute);max-width:34em}
+.foot{position:fixed;inset:auto 0 0;padding:10px 0 max(12px,env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line)}
+.foot .in{display:flex}.foot button{flex:1;background:var(--band);color:#fff;min-height:50px}
+#toast{position:fixed;inset:auto 16px 86px;max-width:440px;margin:auto;background:var(--ink);color:var(--bg);border-radius:12px;padding:8px 8px 8px 16px;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:52px}
+#toast button{background:none;text-decoration:underline}
+dialog{border:0;border-radius:18px;padding:20px;width:min(440px,calc(100vw - 32px));background:var(--bg);color:var(--ink)}
+dialog::backdrop{background:#0009}
+dialog form{display:grid;gap:14px}#ei{width:100%;border-radius:8px;border:1px solid var(--line);background:#fff}dialog label{display:grid;gap:6px;font-size:14px;color:var(--mute)}
+dialog input,dialog textarea{color:var(--ink);background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:11px 12px;font-size:16px;width:100%;resize:vertical}
+.two{display:flex;gap:10px}.two button{flex:1 1 auto;padding-inline:12px;background:var(--soft)}.two .ok{background:var(--band);color:#fff}
+</style>
+<main class="in">
+<div id="note" role="status" hidden></div>
+<div class="tools"><label><input type="checkbox" id="short">Без скобок</label><button id="addrow">+ Строка</button></div>
+<div id="list"></div>
+<p id="empty" hidden>Загрузи фото накладной. Можно сразу несколько страниц, в любом порядке. Лучше всего читаются скриншоты и ровные чёткие фото.</p>
+</main>
+<div class="foot"><div class="in"><button id="copy">Скопировать список</button></div></div>
+<div id="toast" role="status" hidden><span id="tt"></span><button id="undo">Вернуть</button></div>
+<dialog id="dlg"><form method="dialog" id="ef">
+<img id="ei" alt="Эта строка на фото" hidden>
+<label>Табак<textarea id="en" rows="3" required></textarea></label>
+<label>Количество<input id="eq" inputmode="decimal" required></label>
+<div class="two"><button type="button" id="del">Удалить</button><button type="button" id="cancel">Отмена</button><button class="ok">Сохранить</button></div>
+</form></dialog>
+
+<script src="lib/tesseract.min.js"></script><script src="read.js"></script>
+<script>{
+const $=i=>document.getElementById(i),KEY='nakl-v2';
+
+let S={rows:[],note:'',short:false},prev=null,ed=-1,ctl=null,timer;
+try{const v=JSON.parse(localStorage.getItem(KEY));if(v&&Array.isArray(v.rows))S=v}catch{}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
+const num=s=>{const t=String(s??'').replace(/[\s\u00a0\u202f]/g,'').replace(',','.');return t&&isFinite(t)?+t:NaN};
+const word=(n,a,b,c)=>{const m=n%100,d=n%10;return m>10&&m<15?c:d==1?a:d>1&&d<5?b:c};
+const fmt=n=>String(+n.toFixed(3)).replace('.',',');
+const nm=s=>S.short?(s.replace(/\s*\([^)]*\)/g,'').trim()||s):s;
+const split=s=>{const m=s.match(/^(.*?\d+\s*(?:gr|g|гр|г))\.?(?=\s)\s+(.+)$/i);return m?[m[1],m[2]]:['Остальное',s]};
+const groups=()=>{const m=new Map;S.rows.forEach((r,i)=>{const[g,t]=split(r.name),k=g.toLowerCase().replace(/\s/g,'');m.has(k)||m.set(k,{g,a:[]});m.get(k).a.push({r,i,t})});return[...m.values()]};
+const total=a=>a.reduce((s,r)=>s+(r.qty||0),0);
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+
+function draw(){
+  const n=S.rows.length;
+  $('tq').textContent=fmt(total(S.rows));
+  $('tp').textContent=`шт, ${n} ${word(n,'позиция','позиции','позиций')}`;
+  $('note').hidden=!S.note;$('note').textContent=S.note;
+  $('short').checked=S.short;$('empty').hidden=n>0;$('list').hidden=!n;$('copy').disabled=!n;$('ladd').hidden=!n;
+  $('list').replaceChildren(...groups().map(({g,a})=>{
+    const s=el('section'),h=el('h2');h.append(el('span','',g),el('span','',fmt(total(a.map(x=>x.r)))));s.append(h);
+    for(const{r,i,t}of a){const b=el('button','r'+(r.bad?' bad':'')),l=el('span','',nm(t));if(r.bad)l.append(el('small','',r.bad==2?'Проверь название':r.bad==1?'Проверь количество':'Проверь название и количество'));b.append(l,el('b','',isNaN(r.qty)||r.qty==null?'?':fmt(r.qty)));b.onclick=()=>edit(i);s.append(b)}
+    return s}));
+}
+function toast(t,undo){$('tt').textContent=t;$('undo').hidden=!undo;$('toast').hidden=false;clearTimeout(timer);timer=setTimeout(()=>$('toast').hidden=true,undo?8000:2500)}
+function change(f,msg){prev=JSON.stringify(S);f();save();draw();if(msg)toast(msg,true)}
+$('undo').onclick=()=>{if(prev)S=JSON.parse(prev);prev=null;save();draw();$('toast').hidden=true};
+$('short').onchange=e=>{S.short=e.target.checked;save();draw()};
+
+function edit(i){ed=i;const r=S.rows[i];$('en').value=r?r.name:'';$('eq').value=r&&r.qty!=null&&!isNaN(r.qty)?fmt(r.qty):'';$('eq').setCustomValidity('');$('del').hidden=!r;$('ei').hidden=!r?.img;if(r?.img)$('ei').src=r.img;$('dlg').showModal()}
+$('addrow').onclick=()=>edit(-1);$('cancel').onclick=()=>$('dlg').close();
+$('del').onclick=()=>{$('dlg').close();change(()=>S.rows.splice(ed,1),'Строка удалена')};
+$('eq').oninput=()=>$('eq').setCustomValidity(num($('eq').value)>=0?'':'Напиши число');
+$('ef').onsubmit=e=>{const q=num($('eq').value),name=$('en').value.replace(/\s+/g,' ').trim();if(!name||!(q>=0)){e.preventDefault();return}
+  change(()=>{const r={...(S.rows[ed]||{}),name,qty:q};delete r.bad;delete r.img;ed<0?S.rows.push(r):S.rows[ed]=r},ed<0?'Строка добавлена':'Сохранено')};
+
+const text=()=>groups().map(({a})=>a.map(({r})=>`${nm(r.name)} — ${r.qty==null||isNaN(r.qty)?'?':fmt(r.qty)}`).join('\n')).join('\n\n');
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(text());toast('Список скопирован')}catch{
+  const t=el('textarea');t.value=text();document.body.append(t);t.select();const ok=document.execCommand('copy');t.remove();toast(ok?'Список скопирован':'Не получилось скопировать')}};
+
+let D=null;
+async function prepare(){
+  if(!D){const r=await Promise.allSettled(['astana','almaty'].map(c=>fetch(`../opt/data/${c}.json`).then(r=>r.json())));
+    D=Nak.dict(r.flatMap(x=>x.status=='fulfilled'?x.value.filter(a=>a[0]=='t').map(a=>a.slice(1,4)):[]))}
+  const lib=new URL('lib',location.href).href;await Nak.init({workerPath:lib+'/worker.min.js',corePath:lib,langPath:lib})}
+async function open(f){const u=URL.createObjectURL(f);try{const i=new Image;i.src=u;await i.decode();return i}finally{setTimeout(()=>URL.revokeObjectURL(u),0)}}
+
+async function load(files,add){
+  if(!files.length||ctl)return;ctl=new AbortController;const sig=ctl.signal;
+  const say=t=>$('pt').textContent=t;$('acts').hidden=true;$('prog').hidden=false;$('note').hidden=true;say('Готовлюсь, первый раз до минуты…');
+  const got=[],msg=[];let stopped=false,rough=false;
+  try{
+    await prepare();
+    for(let i=0;i<files.length;i++){
+      const w=files.length>1?`Фото ${i+1} из ${files.length}`:'Читаю фото';say(w+'…');
+      let im;try{im=await open(files[i])}catch{msg.push(`Фото ${i+1}: не открывается. Попробуй скриншот.`);continue}
+      const r=await Nak.read(im,D,(a,b)=>say(`${w}: ${a} из ${b} строк`),sig);
+      const rows=r.error?[]:Nak.finish(r);
+      if(!rows.length){msg.push(`Фото ${i+1}: не вижу таблицу. Нужен скриншот или ровное чёткое фото целиком.`);continue}
+      if(rows.filter(x=>x.bad&1).length>rows.length*.3||rows.every(x=>!x.n)){rough=true;msg.push(`Фото ${i+1} плохо читается: количество может быть неверным и строки могли потеряться. Лучше загрузи скриншот.`)}
+      for(const x of rows){const o={n:x.n,name:x.name,qty:x.qty};if(x.bad){o.bad=x.bad;const b=x.box,k=Math.min(2,900/b.w);o.img=Nak.crop(r.cv,b,k,4).toDataURL('image/jpeg',.7)}got.push(o)}
+    }
+  }catch(e){if(e?.code=='cancelled')stopped=true;else{console.error(e);msg.push('Не получилось прочитать. Проверь интернет и попробуй ещё раз.')}}
+  ctl=null;$('acts').hidden=false;$('prog').hidden=true;
+  if(stopped){draw();toast('Остановлено, список не изменился');return}
+  if(!got.length){S.note=msg.join('\n');draw();S.note='';return}
+  /* одна и та же строка на двух фото считается один раз */
+  const base=add?S.rows:[],all=[...base],seen=new Map(base.map(r=>[r.n+'|'+r.name.toLowerCase(),1]));let dup=0;
+  for(const r of got){const k=r.n+'|'+r.name.toLowerCase();if(r.n>0&&seen.has(k)){dup++;continue}seen.set(k,1);all.push(r)}
+  const ns=all.map(r=>r.n).filter(n=>n>0),one=new Set(ns).size==ns.length&&ns.length==all.length;
+  if(one){all.sort((a,b)=>a.n-b.n);const miss=[];for(let n=1;n<=Math.max(...ns);n++)if(!ns.includes(n))miss.push(n);
+    if(miss.length)msg.push(`Нет строк с номерами: ${miss.length>12?miss.slice(0,12).join(', ')+'…':miss.join(', ')}. Возможно, не хватает страницы.`)}
+  if(dup)msg.push(`Повторы с соседних фото убраны: ${dup}.`);
+  const bad=all.filter(r=>r.bad).length;if(bad)msg.push(`Проверь ${bad} ${word(bad,'строку','строки','строк')}, отмечено красным. Нажми на строку, и увидишь её на фото.`);
+  if(one&&!bad&&!rough&&!msg.length)msg.push('Все строки на месте, количество сошлось с ценой и суммой.');
+  change(()=>{S.rows=all;S.note=msg.join('\n')},add?'Фото добавлены':'Новый список готов');scrollTo(0,0);
+}
+for(const[i,a]of[['fnew',false],['fadd',true]])$(i).onchange=e=>{const f=[...e.target.files];e.target.value='';load(f,a)};
+$('stop').onclick=()=>ctl?.abort();
+draw();
+}</script>
+</body></html>
