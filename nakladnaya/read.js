@@ -75,6 +75,12 @@ function quantity(q,p,s,common,noSum){
 
 /* цена верна, если цена × количество = сумма; иначе берём обычную цену этой граммовки и просим проверить */
 function price(q,p,s,cnt){
+  const r=price0(q,p,s,cnt),v=r.v;if(!v)return r;
+  /* у того же табака 8 800, а тут 800 или 18 800: потерялась или прилипла первая цифра */
+  for(const[a,n]of Object.entries(cnt).sort((x,y)=>y[1]-x[1])){if(+a==v||n<2||+a%100==0&&+a/100==v||v/100==+a)continue;
+    if(a.length==String(v).length+1&&a.endsWith(String(v))||n>(cnt[v]||0)&&String(v).length==a.length+1&&String(v).endsWith(a))return{v:+a,ok:1}}
+  return r}
+function price0(q,p,s,cnt){
   const P=forms(p),S=forms(s),top=Object.entries(cnt).sort((a,b)=>b[1]-a[1]||a[0]-b[0]).map(e=>+e[0]),by=(a,b)=>(cnt[b]||0)-(cnt[a]||0)||a-b;
   if(q){const ok=[...new Set([...P,...top.filter(a=>cnt[a]>1)])].filter(a=>S.includes(a*q)).sort(by);if(ok.length)return{v:ok[0],ok:cnt[ok[0]]>1||!(cnt[top[0]]>2)?1:0}}
   if(!P.length&&!S.length&&!top.length)return{v:null,ok:1};
@@ -122,18 +128,25 @@ async function read(img,dc,on=()=>{},sig){
     const nums=(async()=>{
       const n=ni?await digits(r,cols[ni-1]):'',q=await amount(r,after[0]),p=pc?await digits(r,pc):'',s=sc?await digits(r,sc):'';
       if(!pc||!sc)return[n,q,p,s];
-      const A=[q.replace('?','')],P=[p],S=[s],fit=()=>{for(const a of A)for(const b of P)for(const c of S)if(+a>0&&forms(b).some(x=>x>=50&&forms(c).includes(x*a)))return[n,a,b,c]};
+      /* цифр прочитано меньше, чем видно в клетке (8 800 как 800): такому чтению не верим */
+      const seen=c=>{const b=ink(M,cell(r,c));return b?count(b):0},np=seen(pc),ns=seen(sc),nq=seen(after[0]),dl=t=>(t||'').replace(/\D/g,'').length;
+      const A=[],P=[],S=[],put=(o,n,t,slack)=>{if(dl(t)>=n-slack&&dl(t)<=n+1)o.push(t)};
+      put(A,nq,q.replace('?',''),0);put(P,np,p,1);put(S,ns,s,1);
+      const fit=()=>{for(const a of A)for(const b of P)for(const c of S)if(+a>0&&forms(b).some(x=>x>=50&&forms(c).includes(x*a)))return[n,a,b,c]};
       let ok=fit();if(ok)return ok;
       /* не сошлось: перечитываем те же клетки в других размерах */
-      const again=async(c,o,m,k)=>{const b=ink(M,cell(r,c));if(!b)return;await num.setParameters({tessedit_pageseg_mode:m});const t=(await num.recognize(crop(cv,b,k/b.h,20))).data.text.replace(/\s/g,'');if(t)o.push(t)};
-      for(const[m,k]of[['7',32],['8',60],['13',40]]){await again(pc,P,m,k);await again(sc,S,m,k);await again(after[0],A,m=='7'?'10':m,k);if(ok=fit())return ok}
-      return[n,q,p,s]})();
+      const again=async(c,o,m,k)=>{const b=ink(M,cell(r,c));if(!b)return;await num.setParameters({tessedit_pageseg_mode:m});const t=(await num.recognize(crop(cv,b,k/b.h,20))).data.text.replace(/\s/g,'');if(t)put(o,c==pc?np:c==sc?ns:nq,t,c==pc||c==sc?1:0)};
+      for(const[m,k]of[['7',32],['8',60],['13',40],['7',52],['6',36],['8',28]]){await again(pc,P,m,k);await again(sc,S,m,k);await again(after[0],A,m=='7'?'10':m,k);if(ok=fit())return ok}
+      return[n,q,P[0]||'',S[0]||'']})();
     await rd(44);let m=match(T.map(t=>t.t),dc);
     if(!m||m.q<.88){await rd(62);m=match(T.map(t=>t.t),dc)}
     const[n,q,p,s]=await nums;
     out.push({n:/^\d+$/.test(n)?+n:null,raw:clean(T.sort((x,y)=>y.c-x.c)[0].t),c:T[0].c,m,q,p,s,box:{x:cols[0].x,y:r.y-2,w:cols[cols.length-1].x+cols[cols.length-1].w-cols[0].x,h:r.h+3}});
     on(i+1,rows.length)}
-  return{out,cv,cash:cash.length,angle:a,rows:rows.length}}
+  /* итог под таблицей */
+  let tot=null;if(sc){const y=G.h[G.h.length-1][1]+3,h=Math.min(cv.height-y-1,rows[rows.length-1].h*4);
+    if(h>10){const b=ink(M,{x:Math.max(0,sc.x-2),y,w:sc.w+2,h}),l=b&&textLines(M,b)[0],k=l&&ink(M,l);if(k&&k.h<80)for(const z of[44,60,32]){await num.setParameters({tessedit_pageseg_mode:'7'});const t=(await num.recognize(crop(cv,k,z/k.h,20))).data.text.trim();if(/^\d+[,.]00$/.test(t.replace(/\s/g,''))){tot=forms(t)[0];break}}}}
+  return{out,cv,tot,cash:cash.length,angle:a,rows:rows.length}}
 function finish(res){
   const o=[],wt=r=>(r.m?.brand||'')+'|'+(r.m?.w||''),cnt={};
   for(const r of res.out)for(const a of forms(r.p)){const k=wt(r);(cnt[k]??={})[a]=(cnt[k][a]||0)+1}
